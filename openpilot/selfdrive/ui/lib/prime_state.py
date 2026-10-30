@@ -11,6 +11,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.system.athena.registration import UNREGISTERED_DONGLE_ID
 from openpilot.selfdrive.ui.lib.api_helpers import get_token
 from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
+from openpilot.sunnypilot.system.konik_api import get_pairing_host
 
 
 class PrimeType(IntEnum):
@@ -113,7 +114,7 @@ class PrimeState:
     except Exception:
       cloudlog.exception("Failed to get pairing token")
       token = ""
-    return f"https://connect.comma.ai/?pair={token}"
+    return f"https://{get_pairing_host()}/?pair={token}"
 
   def set_type(self, prime_type: PrimeType) -> None:
     with self._lock:
