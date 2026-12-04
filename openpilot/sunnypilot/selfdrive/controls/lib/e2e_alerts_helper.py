@@ -6,6 +6,7 @@ See the LICENSE.md file in the root directory for more details.
 """
 
 from openpilot.cereal import messaging, custom
+from opendbc.car.structs import car
 
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
@@ -15,6 +16,10 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 GREEN_LIGHT_X_THRESHOLD = 30
 LEAD_DEPART_DIST_THRESHOLD = 1.0
 TRIGGER_TIMER_THRESHOLD = 0.3
+
+GearShifter = car.CarState.GearShifter
+FORWARD_GEARS = (GearShifter.drive, GearShifter.sport, GearShifter.low, GearShifter.brake,
+                 GearShifter.eco, GearShifter.manumatic)
 
 
 class E2EStates:
@@ -71,7 +76,9 @@ class E2EAlertsHelper:
       self.last_moving_frame = self.frame
     recent_moving = self.last_moving_frame == -1 or (self.frame - self.last_moving_frame) * DT_MDL < 2.0
 
-    self.allowed = not moving and not CS.gasPressed and not CC.enabled and not recent_moving
+    # Only alert in a forward gear, not while waiting in P, N or R
+    in_forward_gear = CS.gearShifter in FORWARD_GEARS
+    self.allowed = in_forward_gear and not moving and not CS.gasPressed and not CC.enabled and not recent_moving
 
     # Green Light Alert
     green_light_trigger = False
