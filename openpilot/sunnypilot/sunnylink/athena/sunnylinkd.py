@@ -37,6 +37,7 @@ from openpilot.sunnypilot.sunnylink.api import SunnylinkApi
 from openpilot.sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, get_param_as_byte, save_param_from_base64_encoded_string
 from openpilot.sunnypilot.sunnylink.capabilities import generate_capabilities, CAPABILITY_LABELS, CAR_CAPABILITY_FIELDS
 from openpilot.sunnypilot.sunnylink.tools.generate_settings_schema import generate_schema
+from openpilot.sunnypilot.sunnylink import virtual_params
 
 SUNNYLINK_ATHENA_HOST = os.getenv('SUNNYLINK_ATHENA_HOST', 'wss://athena.sunnylink.ai')
 
@@ -162,7 +163,7 @@ def toggleLogUpload(enabled: bool):
 @dispatcher.add_method
 def getParamsAllKeys() -> list[str]:
   keys: list[str] = [k.decode('utf-8') for k in Params().all_keys()]
-  return [key for key in keys if not is_local_param(key)]
+  return [key for key in keys if not is_local_param(key)] + list(virtual_params.VIRTUAL_BOOL_PARAMS)
 
 
 @dispatcher.add_method
@@ -204,9 +205,19 @@ def getParams(params_keys: list[str], compression: bool = False) -> str | dict[s
       ParamKeyType.BYTES.value: b"",
     }
 
-    param_keys_validated = [key for key in params_keys if key in available_keys and not is_local_param(key)]
+    param_keys_validated = [key for key in params_keys if (key in available_keys and not is_local_param(key)) or virtual_params.is_virtual(key)]
     params_dict: dict[str, list[dict[str, str | bool | int]]] = {"params": []}
     for key in param_keys_validated:
+      if virtual_params.is_virtual(key):
+        value = virtual_params.get_bytes(key)
+        params_dict["params"].append({
+          "key": key,
+          "value": base64.b64encode(gzip.compress(value) if compression else value).decode('utf-8'),
+          "type": int(virtual_params.TYPE.value),
+          "is_compressed": compression
+        })
+        continue
+
       value = get_param_as_byte(key)
       if value is None:
         value = get_param_as_byte(key, get_default=True)

@@ -127,3 +127,19 @@ sections:
     - type: capability
       field: toyota_tss2
       equals: true
+  - key: ToyotaFactoryFollowDistance
+    widget: toggle
+    needs_onroad_cycle: true
+    title: Match Dashboard Following Distance
+    description: Use the steering wheel distance button to pick the driving personality. 3 bars is Relaxed, 2 bars is
+      Standard and 1 bar is Aggressive. sunnypilot stops changing the dashboard following distance.
+    visibility:
+    - type: capability
+      field: toyota_secoc
+      equals: true
+    enablement:
+    - $ref: '#/macros/not_engaged'
+    - $ref: '#/macros/longitudinal'
+    - type: param
+      key: ToyotaEnforceStockLongitudinal
+      equals: false

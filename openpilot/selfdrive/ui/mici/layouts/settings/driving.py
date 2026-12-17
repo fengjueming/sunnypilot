@@ -1,11 +1,12 @@
 from openpilot.cereal import log
 
 from openpilot.system.ui.widgets.scroller import NavScroller
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
+from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle, BigToggle
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
+from openpilot.sunnypilot.selfdrive.car import toyota_follow_distance
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 
@@ -19,6 +20,15 @@ class DrivingLayoutMici(NavScroller):
                                                                "Aggressive follows closer, with firmer gas and braking.\n" +
                                                                "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
                                                                "Use the steering wheel distance button on supported cars.")
+    self._factory_gap_enabled = toyota_follow_distance.is_enabled()
+    self._factory_gap_toggle = BigToggle("match dash distance", initial_state=self._factory_gap_enabled,
+                                         toggle_callback=self._on_factory_gap_toggled,
+                                         description="Use the steering wheel distance button to pick the driving personality.\n" +
+                                                     "3 bars: relaxed, 2 bars: standard, 1 bar: aggressive.")
+    self._factory_gap_toggle.set_visible(lambda: toyota_follow_distance.supported(ui_state.CP))
+    self._factory_gap_toggle.set_enabled(lambda: not ui_state.engaged)
+    # The factory gap picks the personality while the option is on
+    self._personality_toggle.set_enabled(lambda: not (self._factory_gap_enabled and toyota_follow_distance.supported(ui_state.CP)))
     self._initial_cruise_speed = InitialCruiseSpeedButton()
     self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise)
     ldw_toggle = BigParamControl("lane departure warnings", "IsLdwEnabled",
@@ -32,6 +42,7 @@ class DrivingLayoutMici(NavScroller):
 
     self._scroller.add_widgets([
       self._personality_toggle,
+      self._factory_gap_toggle,
       self._initial_cruise_speed,
       always_on_dm_toggle,
       ldw_toggle,
@@ -63,6 +74,11 @@ class DrivingLayoutMici(NavScroller):
         self._personality_toggle.set_value(self._personality_toggle._options[personality])
       ui_state.personality = personality
 
+  def _on_factory_gap_toggled(self, checked: bool):
+    toyota_follow_distance.set_enabled(checked)
+    self._factory_gap_enabled = checked
+    ui_state.params.put_bool("OnroadCycleRequested", True)
+
   def show_event(self):
     super().show_event()
     self._update_toggles()
@@ -74,6 +90,8 @@ class DrivingLayoutMici(NavScroller):
     if ui_state.CP is not None:
       self._personality_toggle.set_visible(ui_state.has_longitudinal_control)
 
-    # Refresh toggles from params to mirror external changes
+    # Refresh toggles from params to mirror external changes (sunnylink)
+    self._factory_gap_enabled = toyota_follow_distance.is_enabled()
+    self._factory_gap_toggle.set_checked(self._factory_gap_enabled)
     for key, item in self._refresh_toggles:
       item.set_checked(ui_state.params.get_bool(key))
