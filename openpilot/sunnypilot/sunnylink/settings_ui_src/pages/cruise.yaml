@@ -30,6 +30,16 @@ sections:
       label: Relaxed
     enablement:
     - $ref: '#/macros/longitudinal'
+    - type: not
+      condition:
+        type: all
+        conditions:
+        - type: capability
+          field: toyota_secoc
+          equals: true
+        - type: param
+          key: ToyotaFactoryFollowDistance
+          equals: true
   - key: IntelligentCruiseButtonManagement
     widget: toggle
     title: Intelligent Cruise Button Management (ICBM) (Alpha)

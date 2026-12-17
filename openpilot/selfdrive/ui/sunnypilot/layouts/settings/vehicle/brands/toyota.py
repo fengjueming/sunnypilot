@@ -12,6 +12,7 @@ from openpilot.system.ui.widgets import DialogResult
 from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
 from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp
 from opendbc.car.toyota.values import ToyotaFlags
+from openpilot.sunnypilot.selfdrive.car import toyota_follow_distance
 
 
 ONROAD_ONLY_DESCRIPTION = tr_noop("Start the vehicle to check vehicle compatibility.")
@@ -31,6 +32,11 @@ DESCRIPTIONS = {
   'enhanced_bsm': tr_noop(
     'sunnypilot will read blind spot status directly from the blind spot sensors, for vehicles that don\'t report it otherwise. ' +
     'Works above 7 mph (11 km/h). This is an alpha feature. Use at your own risk.'
+  ),
+  'factory_follow_distance': tr_noop(
+    'Use the steering wheel distance button to pick the driving personality: 3 bars is Relaxed, 2 bars is Standard ' +
+    'and 1 bar is Aggressive. sunnypilot stops changing the dashboard following distance. ' +
+    'For Toyota SecOC vehicles (RAV4 Prime, Sienna, Yaris) with sunnypilot Longitudinal Control.'
   ),
   'tss2_smooth': tr_noop(
     'Enable smoother longitudinal control for TSS2 vehicles. ' +
@@ -75,6 +81,14 @@ class ToyotaSettings(BrandSettings):
       enabled=lambda: not ui_state.engaged,
     )
 
+    self.factory_follow_distance = toggle_item_sp(
+      lambda: tr("Match Dashboard Following Distance"),
+      description=lambda: tr(DESCRIPTIONS["factory_follow_distance"]),
+      initial_state=toyota_follow_distance.is_enabled(),
+      callback=self._on_enable_factory_follow_distance,
+      enabled=lambda: not ui_state.engaged,
+    )
+
     self._available: dict[str, bool] = {}
 
     self.items = [
@@ -82,6 +96,7 @@ class ToyotaSettings(BrandSettings):
       self.stop_and_go_hack,
       self.enhanced_bsm,
       self.tss2_smooth,
+      self.factory_follow_distance,
     ]
 
   def _on_enable_enforce_stock_longitudinal(self, state: bool):
@@ -108,6 +123,10 @@ class ToyotaSettings(BrandSettings):
     else:
       ui_state.params.put_bool("ToyotaEnforceStockLongitudinal", False)
       ui_state.params.put_bool("OnroadCycleRequested", True)
+
+  def _on_enable_factory_follow_distance(self, state: bool):
+    toyota_follow_distance.set_enabled(state)
+    ui_state.params.put_bool("OnroadCycleRequested", True)
 
   def _on_enable_tss2_smooth(self, state: bool):
     if state:
@@ -211,6 +230,8 @@ class ToyotaSettings(BrandSettings):
         if not bsm_available:
           self.enhanced_bsm.show_description(True)
 
+      self.factory_follow_distance.set_visible(toyota_follow_distance.supported(ui_state.CP))
+
       tss2 = bool(ui_state.CP.flags & ToyotaFlags.TSS2)
       if longitudinal and not enforce_stock and tss2:
         self.tss2_smooth.action_item.set_enabled(not ui_state.engaged)
@@ -228,6 +249,7 @@ class ToyotaSettings(BrandSettings):
         if show_desc:
           self.tss2_smooth.show_description(True)
     else:
+      self.factory_follow_distance.set_visible(False)
       self.stop_and_go_hack.action_item.set_enabled(False)
       new_desc = "<b>" + tr(ONROAD_ONLY_DESCRIPTION) + "</b>\n\n" + tr(DESCRIPTIONS["stop_and_go_hack"])
       if self.stop_and_go_hack.description != new_desc:
