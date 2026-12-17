@@ -88,6 +88,13 @@ class TestOpaquePerBrandFlags(OpenpilotTestCase):
   def test_toyota_tss2_default_false(self, caps):
     assert caps["toyota_tss2"] is False
 
+  def test_toyota_secoc_field_present(self):
+    assert "toyota_secoc" in CAPABILITY_FIELDS
+    assert "toyota_secoc" in CAR_CAPABILITY_FIELDS
+
+  def test_toyota_secoc_default_false(self, caps):
+    assert caps["toyota_secoc"] is False
+
 
 class TestCapabilitiesShape(OpenpilotTestCase):
   def test_all_fields_present(self, caps):

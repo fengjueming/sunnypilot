@@ -7,6 +7,7 @@ from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.layouts.settings.initial_cruise_speed import InitialCruiseSpeedControl
+from openpilot.sunnypilot.selfdrive.car import toyota_follow_distance
 
 if gui_app.sunnypilot_ui():
   from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp as toggle_item
@@ -163,7 +164,9 @@ class TogglesLayout(Widget):
     self._initial_cruise_speed.action_item.refresh()
 
     if ui_state.CP is not None:
-      self._long_personality_setting.action_item.set_enabled(ui_state.has_longitudinal_control)
+      # Toyota SecOC: the factory following distance picks the personality while that option is on
+      factory_gap = toyota_follow_distance.active(ui_state.CP)
+      self._long_personality_setting.action_item.set_enabled(ui_state.has_longitudinal_control and not factory_gap)
 
     # TODO: make a param control list item so we don't need to manage internal state as much here
     # refresh toggles from params to mirror external changes

@@ -24,6 +24,7 @@ from openpilot.selfdrive.car.helpers import convert_to_capnp
 
 from openpilot.sunnypilot.mads.helpers import set_alternative_experience, set_car_specific_params
 from openpilot.sunnypilot.selfdrive.car import interfaces as sunnypilot_interfaces
+from openpilot.sunnypilot.selfdrive.car import toyota_follow_distance
 
 REPLAY = "REPLAY" in os.environ
 
@@ -136,6 +137,10 @@ class Car:
       safety_config.safetyModel = structs.CarParams.SafetyModel.noOutput
       self.CP.safetyConfigs = [safety_config]
 
+    # Toyota SecOC: the factory following distance picks the personality (read once per drive, the option needs an onroad cycle)
+    self.toyota_follow_distance = (toyota_follow_distance.ToyotaFollowDistance(self.CI, self.params)
+                                   if toyota_follow_distance.active(self.CP) else None)
+
     if self.CP.secOcRequired:
       # Copy user key if available
       try:
@@ -192,6 +197,8 @@ class Car:
 
     # Update carState from CAN
     CS, CS_SP = self.CI.update(can_list)
+    if self.toyota_follow_distance is not None:
+      self.toyota_follow_distance.update()
     CS_SP = convert_to_capnp(CS_SP)
 
     # Update radar tracks from CAN
@@ -276,6 +283,8 @@ class Car:
     if self.sm.all_alive(['carControl']):
       # send car controls over can
       now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
+      if self.toyota_follow_distance is not None:
+        CC = self.toyota_follow_distance.control(CC)
       self.last_actuators_output, can_sends = self.CI.apply(CC, CC_SP, now_nanos)
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
