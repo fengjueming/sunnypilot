@@ -8,8 +8,8 @@ from openpilot.sunnypilot.selfdrive.car import toyota_lkas_hud as hud
 
 DBC = "toyota_secoc_pt_generated"
 
-# Camera LKAS_HUD as logged on the RAV4 Prime: sensitivity high, steering vibration, centre tracing on
-STOCK = bytes.fromhex("1004020000317011")
+# Camera LKAS_HUD as logged on the RAV4 Prime (parked): sensitivity high, steering vibration, centre tracing on
+STOCK = bytes.fromhex("28840a0f10310011")
 
 
 def rav4_prime_ci():
@@ -54,18 +54,23 @@ class TestMerge(OpenpilotTestCase):
   def test_settings_follow_camera_rest_follows_openpilot(self):
     sent = bytes.fromhex("54040c00003c0802")  # logged from openpilot
     out = hud.merge(sent, STOCK)
-    assert out[2] & 0x06 == STOCK[2] & 0x06
-    assert out[5] & 0x05 == STOCK[5] & 0x05
-    assert out[7] & 0x10 == STOCK[7] & 0x10
     for i in range(8):
-      mask = hud.SETTING_BITS.get(i, 0)
+      mask = hud.FOLLOW_BITS.get(i, 0)
+      assert out[i] & mask == STOCK[i] & mask
       assert out[i] & ~mask & 0xFF == sent[i] & ~mask & 0xFF
+    # openpilot keeps the lines, LKAS status and LDA_MALFUNCTION; everything the dashboard needs matches the camera
+    assert out == bytes.fromhex("54040a0f10390811")
+
+  def test_follow_bits(self):
+    assert hud.FOLLOW_BITS == {2: 0x06, 3: 0x0F, 4: 0x10, 5: 0x05, 7: 0x13}
 
   def test_dbc_signals(self):
     """The masks line up with what the DBC knows: sensitivity and SET_ME_X01."""
     out = decode(hud.merge(bytes(8), STOCK))
     assert out["LDA_SENSITIVITY"] == 1
     assert out["SET_ME_X01"] == 0  # steering vibration
+    assert out["SET_ME_X02"] == 0x11
+    assert out["LKAS_STATUS"] == 0 and out["LDA_MALFUNCTION"] == 0  # not copied
     assert decode(hud.merge(bytes(8), bytes.fromhex("0004040000340001")))["SET_ME_X01"] == 1  # buzzer
 
 
@@ -83,8 +88,9 @@ class TestCarController(OpenpilotTestCase):
     settings.update([(0, [(hud.LKAS_HUD, STOCK, hud.CAMERA_BUS), (hud.LKAS_HUD, bytes(8), 0)])])
     dat = sent_lkas_hud(rav4_prime_ci(), settings)
     out = decode(dat)
-    assert out["LDA_SENSITIVITY"] == 1 and out["SET_ME_X01"] == 0
-    assert dat[5] & 0x01 and dat[7] & 0x10
+    assert out["LDA_SENSITIVITY"] == 1 and out["SET_ME_X01"] == 0 and out["SET_ME_X02"] == 0x11
+    assert dat[3] == 0x0F and dat[4] & 0x10 and dat[5] & 0x01
+    assert out["LDA_MALFUNCTION"] == 0  # openpilot's, not the camera's
 
   def test_ignores_other_buses_and_messages(self):
     settings = hud.LkasHudSettings()

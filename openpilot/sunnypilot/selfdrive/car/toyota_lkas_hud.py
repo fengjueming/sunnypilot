@@ -2,8 +2,9 @@
 
 openpilot replaces the camera's LKAS_HUD with fixed setting bits, so the dashboard shows the
 wrong LDA sensitivity, alert method and centre tracing, and its menu cannot change them.
-The camera still receives the menu's commands, so copy those bits from its own LKAS_HUD.
-The bits were found by toggling each menu item on a RAV4 Prime while logging CAN.
+The camera still receives the menu's commands, so copy those bits from its own LKAS_HUD, along with
+a few fixed bits the dashboard needs. The bits were found by toggling each menu item on a RAV4 Prime
+while logging CAN.
 """
 from collections.abc import Iterable
 
@@ -20,6 +21,14 @@ SETTING_BITS = {
   5: 0x05,  # alert method: 0x01 steering vibration, 0x04 buzzer (0x04 is the DBC's SET_ME_X01)
   7: 0x10,  # centre tracing on (in the DBC's SET_ME_X02)
 }
+# Undocumented bits the camera always sends (0x0f, 0x10, 0x01 on this car) and openpilot sends as 0x00, 0x00, 0x02.
+# No menu item changes them; without them the dashboard shows no alert method.
+FIXED_BITS = {
+  3: 0x0F,
+  4: 0x10,
+  7: 0x03,  # low bits of SET_ME_X02
+}
+FOLLOW_BITS = {i: SETTING_BITS.get(i, 0) | FIXED_BITS.get(i, 0) for i in sorted(SETTING_BITS.keys() | FIXED_BITS.keys())}
 
 
 def active(CP: structs.CarParams) -> bool:
@@ -28,7 +37,7 @@ def active(CP: structs.CarParams) -> bool:
 
 def merge(sent: bytes, stock: bytes) -> bytes:
   out = bytearray(sent)
-  for i, mask in SETTING_BITS.items():
+  for i, mask in FOLLOW_BITS.items():
     out[i] = (out[i] & ~mask & 0xFF) | (stock[i] & mask)
   return bytes(out)
 
@@ -45,7 +54,7 @@ class LkasHudSettings:
           self.stock = bytes(dat)
 
   def apply(self, can_sends: list) -> list:
-    """Put the camera's setting bits into the LKAS_HUD about to be sent; until it is seen, send as is."""
+    """Put the camera's setting and fixed bits into the LKAS_HUD about to be sent; until it is seen, send as is."""
     if self.stock is None:
       return can_sends
     out = []
