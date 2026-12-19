@@ -2,6 +2,7 @@ import raylib_nb as rl
 import time
 
 from openpilot.common.params import Params
+from openpilot.selfdrive.ui.mici.layouts.settings.device.backend_switch import BackendSwitchButton
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, GreyBigButton
 from openpilot.selfdrive.ui.mici.widgets.info import InfoLayoutMici
 from openpilot.selfdrive.ui.mici.widgets.qr import QR
@@ -139,9 +140,10 @@ class PrimeScroller(NavScroller):
       self._manage_prime.set_click_callback(lambda: gui_app.push_widget(PrimeManagementScroller()))
 
     if self.initial_is_paired:
-      self._scroller.add_widgets([
-        PairingInfoLayout(),
+      # Konik has no prime and doesn't report the account, so skip the account / status card
+      self._scroller.add_widgets(([] if konik_active() else [PairingInfoLayout()]) + [
         self._manage_prime,
+        BackendSwitchButton(),
       ])
     else:
       self._qr = QR(ui_state.prime_state.get_pairing_url())
@@ -152,6 +154,7 @@ class PrimeScroller(NavScroller):
         GreyBigButton("finish setup", f"scan QR code or visit {get_pairing_host()}",
                       gui_app.texture("icons_mici/settings/device/green_settings.png", 64, 64)),
         GreyBigButton("", "connect lets you review recent driving footage and bookmark events."),
+        BackendSwitchButton(),
       ])
 
   def _update_layout_rects(self):
