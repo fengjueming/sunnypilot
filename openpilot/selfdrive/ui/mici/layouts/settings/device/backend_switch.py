@@ -40,7 +40,7 @@ class BackendSwitchButton(BigButton):
   def __init__(self):
     # The saved choice, which differs from the backend in use only until the reboot
     konik = is_konik_enabled()
-    super().__init__("switch to\ncomma connect" if konik else "switch to\nkonik", "reboots device",
+    super().__init__("switch to\ncomma" if konik else "switch to\nkonik", "reboots device",
                      icon=gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60))
     self.set_enabled(lambda: ui_state.is_offroad())
     self.set_click_callback(lambda: confirm_backend_switch(not konik))
