@@ -10,6 +10,7 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 from opendbc.car import structs
+from opendbc.car.car_helpers import interfaces
 from opendbc.car.toyota.values import CAR, ToyotaFlags
 from openpilot.cereal import log, messaging
 from openpilot.common.params import Params
@@ -164,6 +165,49 @@ class TestSync(OpenpilotTestCase):
 
     ci.CS.pcm_follow_distance = 0  # unknown gap: leave carControl alone
     assert sync.control(CC) is CC
+
+
+def rav4_prime_ci():
+  CarInterface = interfaces[CAR.TOYOTA_RAV4_PRIME]
+  CP = CarInterface.get_non_essential_params(CAR.TOYOTA_RAV4_PRIME)
+  CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.TOYOTA_RAV4_PRIME)
+  CI = CarInterface(CP, CP_SP)
+  CI.CS.secoc_key = CI.CC.secoc_key = bytes(16)
+  CI.update([(0, [])])
+  CI.CS.out.cruiseState.enabled = True
+  return CI
+
+
+def car_control(lead_distance_bars: int):
+  msg = messaging.new_message('carControl')
+  msg.carControl.hudControl.leadDistanceBars = lead_distance_bars
+  return msg.as_reader().carControl
+
+
+class TestCarController(OpenpilotTestCase):
+  """Run the real Toyota car controller with what card.py hands it."""
+
+  def press_count(self, CI, CC) -> int:
+    CC_SP = messaging.new_message('carControlSP').as_reader().carControlSP
+    presses = 0
+    for frame in range(60):
+      CI.apply(CC, CC_SP, frame * 10_000_000)
+      presses += int(bool(CI.CC.distance_button))
+    return presses
+
+  def test_stock_controller_presses_on_mismatch(self):
+    CI = rav4_prime_ci()
+    CI.CS.pcm_follow_distance = 1  # 3 bars on the dash, openpilot asks for 2
+    assert tfd.supported(CI.CP)
+    assert self.press_count(CI, car_control(2)) > 0
+
+  def test_override_never_presses(self):
+    CI = rav4_prime_ci()
+    sync = tfd.ToyotaFollowDistance(CI, Params())
+    for gap in (1, 2, 3):
+      CI.CS.pcm_follow_distance = gap
+      for asked in (1, 2, 3):
+        assert self.press_count(CI, sync.control(car_control(asked))) == 0
 
 
 class TestSunnylink(OpenpilotTestCase):

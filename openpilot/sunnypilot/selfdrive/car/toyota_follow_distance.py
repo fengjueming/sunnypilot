@@ -107,7 +107,9 @@ class ToyotaFollowDistance:
     bars = lead_distance_bars(self.gap())
     if bars is None or CC.hudControl.leadDistanceBars == bars:
       return CC
-    CC = CC.as_builder()  # the carControl from SubMaster is read-only
-    CC.hudControl.leadDistanceBars = bars
-    return CC
+    # The carControl from SubMaster is read-only: edit a copy, then hand back a reader like the one we got,
+    # since car controllers call as_builder() on its fields (a builder has no as_builder)
+    builder = CC.as_builder()
+    builder.hudControl.leadDistanceBars = bars
+    return builder.as_reader()
 
