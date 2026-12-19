@@ -7,7 +7,8 @@ from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.widgets.ssh_key import SshKeyFetcher
-from openpilot.sunnypilot.system.konik_api import is_konik_enabled, set_konik_enabled
+from openpilot.selfdrive.ui.mici.layouts.settings.device.backend_switch import confirm_backend_switch
+from openpilot.sunnypilot.system.konik_api import is_konik_enabled
 
 
 class AlphaLongConfirmPage(NavScroller):
@@ -24,22 +25,6 @@ class AlphaLongConfirmPage(NavScroller):
       GreyBigButton("", "WARNING: alpha longitudinal control may disable Automatic Emergency Braking (AEB)"),
       GreyBigButton("", "On this car, openpilot defaults to the stock system's built-in ACC."),
       GreyBigButton("", "Enabling this will switch to openpilot longitudinal control."),
-      accept,
-    ])
-
-
-class KonikRebootConfirmPage(NavScroller):
-  def __init__(self, enable: bool, on_confirm: Callable[[], None]):
-    super().__init__()
-
-    accept = BigConfirmationCircleButton("reboot now",
-                                         gui_app.texture("icons_mici/setup/driver_monitoring/dm_check.png", 64, 64),
-                                         lambda: self.dismiss(on_confirm))
-
-    self._scroller.add_widgets([
-      GreyBigButton("use konik api" if enable else "use comma api", "scroll to continue",
-                    gui_app.texture("icons_mici/setup/warning.png", 64, 64)),
-      GreyBigButton("", "Reboot required for changes to take effect."),
       accept,
     ])
 
@@ -213,13 +198,9 @@ class DeveloperLayoutMici(NavScroller):
     restart_needed_callback()
 
   def _on_konik_toggled(self, state: bool):
-    def do_toggle():
-      set_konik_enabled(state)  # manager switches the DongleId on the next boot
-      ui_state.params.put_bool("DoReboot", True, block=True)
-
     # Don't show the new state until the reboot is confirmed
     self._konik_toggle.set_checked(not state)
-    gui_app.push_widget(KonikRebootConfirmPage(state, do_toggle))
+    confirm_backend_switch(state)
 
   def _on_alpha_long_enabled(self, state: bool):
     def do_toggle(_state: bool):
