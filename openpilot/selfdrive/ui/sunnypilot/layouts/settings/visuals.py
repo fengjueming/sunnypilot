@@ -6,6 +6,7 @@ See the LICENSE.md file in the root directory for more details.
 """
 from openpilot.common.params import Params
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.sunnypilot.selfdrive.ui import camera_view
 from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp, multiple_button_item_sp
 from openpilot.system.ui.widgets.scroller_tici import Scroller
@@ -121,7 +122,18 @@ class VisualsLayout(Widget):
       inline=False
     )
 
+    self._camera_view = multiple_button_item_sp(
+      title=lambda: tr("Camera View"),
+      description=lambda: tr("Choose the camera shown on the driving screen. This does not change how sunnypilot drives. " +
+                             "Auto shows the wide camera at low speed when sunnypilot longitudinal control is active."),
+      buttons=[lambda: tr("Auto"), lambda: tr("Standard"), lambda: tr("Wide")],
+      selected_index=camera_view.OPTIONS.index(camera_view.get()),
+      callback=lambda index: camera_view.put(camera_view.OPTIONS[index]),
+      inline=False
+    )
+
     items = list(self._toggles.values()) + [
+      self._camera_view,
       self._chevron_info,
       self._dev_ui_info,
     ]
