@@ -1,12 +1,13 @@
 from openpilot.cereal import log
 
 from openpilot.system.ui.widgets.scroller import NavScroller
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle, BigToggle
+from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle, BigMultiToggle, BigToggle
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
 from openpilot.sunnypilot.selfdrive.car import toyota_follow_distance
+from openpilot.sunnypilot.selfdrive.ui import camera_view
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 
@@ -31,6 +32,10 @@ class DrivingLayoutMici(NavScroller):
     self._personality_toggle.set_enabled(lambda: not (self._factory_gap_enabled and toyota_follow_distance.supported(ui_state.CP)))
     self._initial_cruise_speed = InitialCruiseSpeedButton()
     self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise)
+    self._camera_view_toggle = BigMultiToggle("camera view", camera_view.OPTIONS, select_callback=camera_view.put,
+                                              description="Choose the camera shown while driving. This doesn't change how sunnypilot drives.\n" +
+                                                          "Auto shows wide at low speed when sunnypilot controls gas and brakes.")
+    self._camera_view_toggle.set_value(camera_view.get())
     ldw_toggle = BigParamControl("lane departure warnings", "IsLdwEnabled",
                                  description="Warn when you drift across a detected lane line.\n" +
                                              "Only above 31 mph (50 km/h), with no turn signal.")
@@ -44,6 +49,7 @@ class DrivingLayoutMici(NavScroller):
       self._personality_toggle,
       self._factory_gap_toggle,
       self._initial_cruise_speed,
+      self._camera_view_toggle,
       always_on_dm_toggle,
       ldw_toggle,
       enable_openpilot,
