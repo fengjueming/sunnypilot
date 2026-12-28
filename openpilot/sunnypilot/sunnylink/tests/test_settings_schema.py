@@ -16,7 +16,7 @@ from openpilot.sunnypilot.sunnylink.tools.generate_settings_schema import (
 )
 from openpilot.sunnypilot.sunnylink.capabilities import CAPABILITY_FIELDS
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.sunnypilot.sunnylink.virtual_params import VIRTUAL_BOOL_PARAMS
+from openpilot.sunnypilot.sunnylink.virtual_params import VIRTUAL_PARAMS
 
 
 VALID_WIDGET_TYPES = {"toggle", "option", "multiple_button", "button", "info"}
@@ -62,7 +62,7 @@ def schema():
 
 def all_param_keys():
   """All keys registered in the device param store, plus the file-backed ones sunnylinkd serves."""
-  return {k.decode("utf-8") for k in Params().all_keys()} | set(VIRTUAL_BOOL_PARAMS)
+  return {k.decode("utf-8") for k in Params().all_keys()} | set(VIRTUAL_PARAMS)
 
 
 class TestSchemaStructure(OpenpilotTestCase):

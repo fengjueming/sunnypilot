@@ -163,7 +163,7 @@ def toggleLogUpload(enabled: bool):
 @dispatcher.add_method
 def getParamsAllKeys() -> list[str]:
   keys: list[str] = [k.decode('utf-8') for k in Params().all_keys()]
-  return [key for key in keys if not is_local_param(key)] + list(virtual_params.VIRTUAL_BOOL_PARAMS)
+  return [key for key in keys if not is_local_param(key)] + list(virtual_params.VIRTUAL_PARAMS)
 
 
 @dispatcher.add_method
@@ -213,7 +213,7 @@ def getParams(params_keys: list[str], compression: bool = False) -> str | dict[s
         params_dict["params"].append({
           "key": key,
           "value": base64.b64encode(gzip.compress(value) if compression else value).decode('utf-8'),
-          "type": int(virtual_params.TYPE.value),
+          "type": int(virtual_params.get_type(key).value),
           "is_compressed": compression
         })
         continue

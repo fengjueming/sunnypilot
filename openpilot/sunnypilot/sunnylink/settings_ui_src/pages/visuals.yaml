@@ -46,6 +46,18 @@ sections:
       This displays what the car is currently doing, not what the planner is requesting.
     visibility:
     - $ref: '#/macros/hide_on_mici'
+  - key: OnroadCameraView
+    widget: multiple_button
+    title: Camera View
+    description: Choose the camera shown on the driving screen. This does not change how sunnypilot drives. Auto shows the
+      wide camera at low speed when sunnypilot longitudinal control is active.
+    options:
+    - value: 0
+      label: Auto
+    - value: 1
+      label: Standard
+    - value: 2
+      label: Wide
   - key: ChevronInfo
     widget: option
     title: Display Metrics Below Chevron
