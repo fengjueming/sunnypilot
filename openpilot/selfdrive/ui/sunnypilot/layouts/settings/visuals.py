@@ -127,8 +127,8 @@ class VisualsLayout(Widget):
       description=lambda: tr("Choose the camera shown on the driving screen. This does not change how sunnypilot drives. " +
                              "Auto shows the wide camera at low speed when sunnypilot longitudinal control is active."),
       buttons=[lambda: tr("Auto"), lambda: tr("Standard"), lambda: tr("Wide")],
-      selected_index=camera_view.OPTIONS.index(camera_view.get()),
-      callback=lambda index: camera_view.put(camera_view.OPTIONS[index]),
+      selected_index=camera_view.get_index(),
+      callback=camera_view.put_index,
       inline=False
     )
 
@@ -145,6 +145,7 @@ class VisualsLayout(Widget):
     for param in self._toggle_defs:
       self._toggles[param].action_item.set_state(self._params.get_bool(param))
 
+    self._camera_view.action_item.set_selected_button(camera_view.get_index())  # sunnylink can change it too
     self._dev_ui_info.action_item.set_selected_button(ui_state.params.get("DevUIInfo", return_default=True))
 
     if ui_state.has_longitudinal_control:

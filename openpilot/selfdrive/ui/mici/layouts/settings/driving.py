@@ -74,6 +74,10 @@ class DrivingLayoutMici(NavScroller):
   def _update_state(self):
     super()._update_state()
 
+    # sunnylink can change it too
+    if self._camera_view_toggle.value != camera_view.get():
+      self._camera_view_toggle.set_value(camera_view.get())
+
     if ui_state.sm.updated["selfdriveState"]:
       personality = PERSONALITY_TO_INT[ui_state.sm["selfdriveState"].personality]
       if personality != ui_state.personality and ui_state.started:

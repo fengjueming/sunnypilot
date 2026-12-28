@@ -4,15 +4,21 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import base64
+import json
 import os
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 
 from openpilot.cereal.visionipc import VisionStreamType
+from openpilot.common.params import ParamKeyType
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.ui.mici.onroad.augmented_road_view import AugmentedRoadView as MiciRoadView
 from openpilot.selfdrive.ui.onroad.augmented_road_view import AugmentedRoadView as TiciRoadView
 from openpilot.sunnypilot.selfdrive.ui import camera_view
+from openpilot.sunnypilot.sunnylink.athena import sunnylinkd
 
 NARROW = VisionStreamType.VISION_STREAM_NARROW_ROAD
 WIDE = VisionStreamType.VISION_STREAM_WIDE_ROAD
@@ -21,12 +27,13 @@ WIDE = VisionStreamType.VISION_STREAM_WIDE_ROAD
 def state_dir(monkeypatch):
   with tempfile.TemporaryDirectory() as d:
     monkeypatch.setattr(camera_view, "STATE_DIR", os.path.join(d, "params"))
-    monkeypatch.setattr(camera_view, "_current", None)
+    monkeypatch.setattr(camera_view, "_current", camera_view.AUTO)
+    monkeypatch.setattr(camera_view, "_stamp", None)
     yield camera_view.STATE_DIR
 
 
 def reload():
-  camera_view._current = None
+  camera_view._current, camera_view._stamp = camera_view.AUTO, None
   return camera_view.get()
 
 
@@ -82,3 +89,40 @@ class TestCameraView(OpenpilotTestCase):
     camera_view.put(camera_view.WIDE)
     for road_view in (MiciRoadView, TiciRoadView):
       assert shown_stream(road_view, 0., available=(NARROW,)) == NARROW
+
+
+class TestSunnylink(OpenpilotTestCase):
+  def read(self):
+    param, = json.loads(sunnylinkd.getParams([camera_view.KEY])["params"])
+    assert param["type"] == ParamKeyType.INT.value
+    return int(base64.b64decode(param["value"]))
+
+  def save(self, value: bytes):
+    sunnylinkd.saveParams({camera_view.KEY: base64.b64encode(value).decode()})
+
+  def test_round_trip(self, state_dir):
+    assert camera_view.KEY in sunnylinkd.getParamsAllKeys()
+    assert self.read() == 0
+    for i, view in enumerate(camera_view.OPTIONS):
+      self.save(str(i).encode())
+      assert camera_view.get() == view
+      assert self.read() == i
+
+  def test_bad_value_ignored(self, state_dir):
+    camera_view.put(camera_view.WIDE)
+    for value in (b"3", b"-1", b"wide", b"", b"\xff"):
+      self.save(value)
+      assert camera_view.get() == camera_view.WIDE
+
+  def test_change_from_another_process(self, state_dir):
+    camera_view.put(camera_view.STANDARD)
+    code = ("import sys; from openpilot.sunnypilot.selfdrive.ui import camera_view; " +
+            "camera_view.STATE_DIR = sys.argv[1]; camera_view.put(camera_view.WIDE)")
+    subprocess.run([sys.executable, "-c", code, state_dir], check=True)
+    assert camera_view.get() == camera_view.WIDE
+
+  def test_schema_matches_options(self):
+    with open(os.path.join(os.path.dirname(sunnylinkd.__file__), "..", "settings_ui.json")) as f:
+      panels = json.load(f)["panels"]
+    item, = [i for p in panels for s in p.get("sections", []) for i in s.get("items", []) if i["key"] == camera_view.KEY]
+    assert [(o["value"], o["label"].lower()) for o in item["options"]] == list(enumerate(camera_view.OPTIONS))
