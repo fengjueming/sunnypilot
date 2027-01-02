@@ -4,6 +4,9 @@ Copyright (c) 2021-, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import tempfile
+from unittest.mock import patch
+
 import numpy as np
 
 from openpilot.cereal import custom, log
@@ -18,7 +21,8 @@ from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.sunnypilot.selfdrive.controls.lib.highway_acc import FALL_JERK, RISE_JERK, HighwayAcc
+from openpilot.sunnypilot.selfdrive.controls.lib import highway_acc_settings
+from openpilot.sunnypilot.selfdrive.controls.lib.highway_acc import FALL_JERK, RISE_JERK, SETTINGS_INTERVAL, HighwayAcc
 
 PlanSource = log.LongitudinalPlan.LongitudinalPlanSource
 
@@ -62,7 +66,7 @@ def make_planner(v_ego, highway_acc=True, openpilot_longitudinal=True):
   CP.openpilotLongitudinalControl = openpilot_longitudinal
   planner = LongitudinalPlanner(CP, CP_SP, init_v=v_ego)
   if not highway_acc:
-    planner.highway_acc.enabled = False  # upstream's plan
+    planner.highway_acc = HighwayAcc(False, DT_MDL)  # upstream's plan
   planner.update(make_sm(v_ego, a_e2e=5., engaged=False))
   return planner
 
@@ -72,9 +76,21 @@ def step(planner, v_ego, **kwargs):
   return float(planner.output_a_target), planner.output_should_stop, planner.mpc.source
 
 
-class TestHighwayAccState(OpenpilotTestCase):
-  def _state(self, *speeds, enabled=True):
-    acc = HighwayAcc(enabled, DT_MDL)
+class HighwayAccTestCase(OpenpilotTestCase):
+  def setUp(self):
+    super().setUp()
+    state_dir = tempfile.TemporaryDirectory()
+    self.addCleanup(state_dir.cleanup)
+    for name, value in (("STATE_DIR", state_dir.name), ("_current", highway_acc_settings.DEFAULT), ("_stamp", None)):
+      patcher = patch.object(highway_acc_settings, name, value)
+      patcher.start()
+      self.addCleanup(patcher.stop)
+    highway_acc_settings.set_enabled(True)
+
+
+class TestHighwayAccState(HighwayAccTestCase):
+  def _state(self, *speeds, available=True):
+    acc = HighwayAcc(available, DT_MDL)
     return [acc.update(kph(v), 0., False) for v in speeds]
 
   def test_hysteresis(self):
@@ -82,7 +98,43 @@ class TestHighwayAccState(OpenpilotTestCase):
     self.assertEqual(self._state(*speeds), [False, False, False, True, True, True, True, False, False, False, False, True])
 
   def test_needs_openpilot_longitudinal(self):
-    self.assertEqual(self._state(60, 90, 120, enabled=False), [False] * 3)
+    self.assertEqual(self._state(60, 90, 120, available=False), [False] * 3)
+
+  def test_off_by_default(self):
+    self.assertFalse(highway_acc_settings.DEFAULT.enabled)
+    highway_acc_settings.set_enabled(False)
+    self.assertEqual(self._state(60, 90, 120), [False] * 3)
+    acc = HighwayAcc(True, DT_MDL)
+    for v in (60, 90, 120, 60):
+      acc.update(kph(v), 0., False)
+      for a_target in (ACCEL_MIN - 1., 0., ACCEL_MAX):  # untouched, even what the plan clips later
+        self.assertEqual((acc.limit_e2e(a_target), acc.limit_output(a_target)), (a_target, a_target))
+
+  def test_speeds_from_settings(self):
+    highway_acc_settings.set_enter_speed(100)
+    highway_acc_settings.set_exit_speed(90)
+    self.assertEqual(self._state(85, 100, 100.1, 90, 89.9, 95), [False, False, True, True, False, False])
+
+  def test_settings_apply_while_driving(self):
+    acc = HighwayAcc(True, DT_MDL)
+    frames = round(SETTINGS_INTERVAL / DT_MDL)
+
+    def run(speed):
+      for _ in range(frames):
+        acc.update(kph(speed), 0., False)
+      return acc.active
+
+    self.assertTrue(run(85))
+    highway_acc_settings.set_enabled(False)
+    self.assertFalse(run(75))  # also between the two speeds
+    highway_acc_settings.set_enabled(True)
+    self.assertFalse(run(75))
+    self.assertTrue(run(85))
+    highway_acc_settings.set_exit_speed(90)
+    self.assertFalse(run(85))
+    highway_acc_settings.set_exit_speed(50)
+    highway_acc_settings.set_enter_speed(60)
+    self.assertTrue(run(65))
 
   @parameterized.expand([(69., False), (75., False), (80., False), (80.1, True), (120., True)])
   def test_reset_goes_by_current_speed(self, speed, expected):
@@ -112,7 +164,7 @@ class TestHighwayAccState(OpenpilotTestCase):
     self.assertEqual(acc.limit_e2e(ACCEL_MIN), ACCEL_MIN)
 
 
-class TestHighwayAccPlan(OpenpilotTestCase):
+class TestHighwayAccPlan(HighwayAccTestCase):
   @parameterized.expand([(-3., False), (-0.5, False), (0., True), (-3., True)])
   def test_model_ignored_at_highway_speed(self, a_e2e, stop_e2e):
     v_ego = kph(100)
@@ -126,6 +178,29 @@ class TestHighwayAccPlan(OpenpilotTestCase):
   def test_model_used_without_openpilot_longitudinal(self):
     planner = make_planner(kph(100), openpilot_longitudinal=False)
     self.assertFalse(planner.highway_acc.update(kph(100), 0., False))
+
+  def test_same_as_upstream_when_off(self):
+    highway_acc_settings.set_enabled(False)
+    rng = np.random.default_rng(2)
+    planner, upstream = make_planner(kph(50)), make_planner(kph(50), highway_acc=False)
+    for i in range(400):
+      kwargs = {'a_e2e': rng.uniform(-4., 2.5), 'stop_e2e': bool(rng.random() < 0.1), 'engaged': i % 100 != 0,
+                'lead': (rng.uniform(10, 80), rng.uniform(0, 35), rng.uniform(-3, 2)) if i % 50 < 25 else None}
+      v_ego = kph(70 + 60 * np.sin(i / 20))
+      self.assertEqual(step(planner, v_ego, **kwargs), step(upstream, v_ego, **kwargs))
+
+  def test_smooth_when_toggled(self):
+    v_ego = kph(100)
+    planner = make_planner(v_ego)
+    accels = []
+    for enabled in (True, False, True):
+      highway_acc_settings.set_enabled(enabled)
+      accels += [step(planner, v_ego, a_e2e=-1.)[0] for _ in range(120)]
+      self.assertEqual(planner.highway_acc.active, enabled)
+      self.assertEqual(accels[-1] > 0.5, enabled)
+    steps = np.diff(accels[60:])
+    self.assertLessEqual(steps.max(), RISE_JERK * DT_MDL + 1e-6)
+    self.assertGreaterEqual(steps.min(), -FALL_JERK * DT_MDL - 1e-6)
 
   @parameterized.expand([("lead_brakes", True, False), ("force_decel", False, True), ("both", True, True)])
   def test_braking_same_as_upstream(self, _, lead_brakes, force_decel):

@@ -660,6 +660,72 @@
           ]
         },
         {
+          "id": "highway_acc",
+          "title": "Highway ACC",
+          "description": "",
+          "items": [
+            {
+              "key": "HighwayAcc",
+              "widget": "toggle",
+              "title": "Highway ACC",
+              "description": "At highway speed, follow the car ahead and the set speed only, without the driving model's gas and brakes. It won't slow down for toll gates, sharp exits or stopped traffic the way the driving model does, so be ready to brake.",
+              "enablement": [
+                {
+                  "type": "capability",
+                  "field": "has_longitudinal_control",
+                  "equals": true
+                }
+              ],
+              "sub_items": [
+                {
+                  "key": "HighwayAccEnterSpeed",
+                  "widget": "option",
+                  "title": "Turn On Above",
+                  "description": "The turn off speed moves down with it to stay at least 5 km/h lower.",
+                  "min": 60,
+                  "max": 120,
+                  "step": 5,
+                  "unit": "km/h",
+                  "enablement": [
+                    {
+                      "type": "capability",
+                      "field": "has_longitudinal_control",
+                      "equals": true
+                    },
+                    {
+                      "type": "param",
+                      "key": "HighwayAcc",
+                      "equals": true
+                    }
+                  ]
+                },
+                {
+                  "key": "HighwayAccExitSpeed",
+                  "widget": "option",
+                  "title": "Turn Off Below",
+                  "description": "The turn on speed moves up with it to stay at least 5 km/h higher.",
+                  "min": 50,
+                  "max": 110,
+                  "step": 5,
+                  "unit": "km/h",
+                  "enablement": [
+                    {
+                      "type": "capability",
+                      "field": "has_longitudinal_control",
+                      "equals": true
+                    },
+                    {
+                      "type": "param",
+                      "key": "HighwayAcc",
+                      "equals": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
           "id": "custom_acc_increments",
           "title": "Custom ACC Speed Intervals",
           "description": "",

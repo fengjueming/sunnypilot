@@ -36,16 +36,8 @@ class OptionControlSP(ItemAction):
     self.value_map = value_map
     self.label_width = label_width
     self.use_float_scaling = use_float_scaling
-    self.current_value = min_value
     self.label_callback = label_callback
-    if self.value_map:
-      for key in self.value_map:
-        if self.value_map[key] == self.params.get(self.param_key, return_default=True):
-          self.current_value = int(key)
-          break
-    else:
-      value = self.params.get(self.param_key, return_default=True)
-      self.current_value = int(float(value) * 100.0) if self.use_float_scaling else int(value)
+    self.current_value = self._load_value()
 
     # Initialize font and button styles
     self._font = gui_app.font(FontWeight.MEDIUM)
@@ -53,6 +45,12 @@ class OptionControlSP(ItemAction):
     # Layout rectangles for components
     self.minus_btn_rect = rl.Rectangle(0, 0, 0, 0)
     self.plus_btn_rect = rl.Rectangle(0, 0, 0, 0)
+
+  def _load_value(self) -> int:
+    value = self.params.get(self.param_key, return_default=True)
+    if self.value_map:
+      return next((int(key) for key, mapped in self.value_map.items() if mapped == value), self.min_value)
+    return int(float(value) * 100.0) if self.use_float_scaling else int(value)
 
   def get_value(self) -> int:
     """Get the current value of the control"""

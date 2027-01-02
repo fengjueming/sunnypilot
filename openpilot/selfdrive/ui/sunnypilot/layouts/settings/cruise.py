@@ -7,9 +7,11 @@ See the LICENSE.md file in the root directory for more details.
 from enum import IntEnum
 
 from openpilot.selfdrive.ui.sunnypilot.layouts.settings.cruise_sub_layouts.speed_limit_settings import SpeedLimitSettingsLayout
+from openpilot.selfdrive.ui.sunnypilot.layouts.settings.highway_acc import HighwayAccSpeedControlSP
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.sunnypilot.selfdrive.controls.lib import highway_acc_settings
 from openpilot.system.ui.lib.multilang import tr, tr_noop
-from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp, option_item_sp, simple_button_item_sp
+from openpilot.system.ui.sunnypilot.widgets.list_view import ListItemSP, toggle_item_sp, option_item_sp, simple_button_item_sp
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.scroller_tici import Scroller
 
@@ -57,6 +59,28 @@ class CruiseLayout(Widget):
       description=tr("Use map data to estimate the appropriate speed to drive through turns ahead."),
       param="SmartCruiseControlMap")
 
+    self.highway_acc_toggle = toggle_item_sp(
+      title=lambda: tr("Highway ACC"),
+      description=lambda: tr("At highway speed, follow the car ahead and the set speed only, without the driving model's gas and brakes. " +
+                             "It won't slow down for toll gates, sharp exits or stopped traffic the way the driving model does, " +
+                             "so be ready to brake."),
+      initial_state=highway_acc_settings.get().enabled,
+      callback=highway_acc_settings.set_enabled,
+      enabled=lambda: ui_state.has_longitudinal_control)
+
+    self.highway_acc_enter_speed = ListItemSP(
+      title=lambda: tr("Turn On Above"),
+      action_item=HighwayAccSpeedControlSP(highway_acc_settings.ENTER_SPEEDS, lambda: highway_acc_settings.get().enter_speed,
+                                           highway_acc_settings.set_enter_speed))
+
+    self.highway_acc_exit_speed = ListItemSP(
+      title=lambda: tr("Turn Off Below"),
+      action_item=HighwayAccSpeedControlSP(highway_acc_settings.EXIT_SPEEDS, lambda: highway_acc_settings.get().exit_speed,
+                                           highway_acc_settings.set_exit_speed))
+
+    for item in (self.highway_acc_enter_speed, self.highway_acc_exit_speed):
+      item.set_visible(lambda: highway_acc_settings.get().enabled)
+
     self.custom_acc_toggle = toggle_item_sp(
       title=tr("Custom ACC Speed Increments"),
       description="",
@@ -86,6 +110,9 @@ class CruiseLayout(Widget):
       self.icbm_toggle,
       self.scc_v_toggle,
       self.scc_m_toggle,
+      self.highway_acc_toggle,
+      self.highway_acc_enter_speed,
+      self.highway_acc_exit_speed,
       self.custom_acc_toggle,
       self.custom_acc_short_increment,
       self.custom_acc_long_increment,
@@ -112,6 +139,8 @@ class CruiseLayout(Widget):
 
   def _update_state(self):
     super()._update_state()
+
+    self.highway_acc_toggle.action_item.set_state(highway_acc_settings.get().enabled)  # sunnylink can change it too
 
     if ui_state.CP is not None and ui_state.CP_SP is not None:
       has_icbm = ui_state.has_icbm
