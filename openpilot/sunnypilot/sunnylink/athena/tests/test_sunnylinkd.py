@@ -76,7 +76,7 @@ class TestSunnylinkdMethods(OpenpilotTestCase):
     params.all_keys.return_value = [b"SunnylinkEnabled", b"SunnylinkLocalBleGrants", b"SunnylinkLocalConnectPhoneWindow"]
     mocker.patch.object(sunnylinkd, "get_param_as_byte", return_value=b"1")
 
-    assert sunnylinkd.getParamsAllKeys() == ["SunnylinkEnabled"]
+    assert sunnylinkd.getParamsAllKeys() == ["SunnylinkEnabled", *sunnylinkd.virtual_params.VIRTUAL_PARAMS]
     response = sunnylinkd.getParams(["SunnylinkEnabled", "SunnylinkLocalBleGrants", "SunnylinkLocalConnectPhoneWindow"])
     assert set(response) == {"SunnylinkEnabled", "params"}
     assert "SunnylinkLocal" not in response["params"]
