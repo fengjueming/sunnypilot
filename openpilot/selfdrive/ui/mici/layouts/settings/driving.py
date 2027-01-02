@@ -5,8 +5,10 @@ from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMulti
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.selfdrive.ui.mici.layouts.settings.highway_acc import HighwayAccSpeedButton
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
 from openpilot.sunnypilot.selfdrive.car import toyota_follow_distance
+from openpilot.sunnypilot.selfdrive.controls.lib import highway_acc_settings
 from openpilot.sunnypilot.selfdrive.ui import camera_view
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
@@ -32,6 +34,22 @@ class DrivingLayoutMici(NavScroller):
     self._personality_toggle.set_enabled(lambda: not (self._factory_gap_enabled and toyota_follow_distance.supported(ui_state.CP)))
     self._initial_cruise_speed = InitialCruiseSpeedButton()
     self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise)
+    self._highway_acc_toggle = BigToggle("highway ACC", initial_state=highway_acc_settings.get().enabled,
+                                         toggle_callback=highway_acc_settings.set_enabled,
+                                         description="At highway speed, only follow the car ahead and your max speed.\n" +
+                                                     "It may not slow for toll gates, sharp exits or stopped traffic.\n" +
+                                                     "Be ready to brake.")
+    self._highway_acc_toggle.set_visible(lambda: ui_state.has_longitudinal_control)
+    self._highway_acc_enter_speed = HighwayAccSpeedButton("highway ACC on", "above", highway_acc_settings.ENTER_SPEEDS,
+                                                          lambda: highway_acc_settings.get().enter_speed, highway_acc_settings.set_enter_speed,
+                                                          description="Highway ACC starts above this speed.\n" +
+                                                                      "The off speed stays at least 5 kph lower.")
+    self._highway_acc_exit_speed = HighwayAccSpeedButton("highway ACC off", "below", highway_acc_settings.EXIT_SPEEDS,
+                                                         lambda: highway_acc_settings.get().exit_speed, highway_acc_settings.set_exit_speed,
+                                                         description="Highway ACC stops below this speed.\n" +
+                                                                     "The on speed stays at least 5 kph higher.")
+    for speed_button in (self._highway_acc_enter_speed, self._highway_acc_exit_speed):
+      speed_button.set_visible(lambda: ui_state.has_longitudinal_control and highway_acc_settings.get().enabled)
     self._camera_view_toggle = BigMultiToggle("camera view", camera_view.OPTIONS, select_callback=camera_view.put,
                                               description="Choose the camera shown while driving. This doesn't change how sunnypilot drives.\n" +
                                                           "Auto shows wide at low speed when sunnypilot controls gas and brakes.")
@@ -49,6 +67,9 @@ class DrivingLayoutMici(NavScroller):
       self._personality_toggle,
       self._factory_gap_toggle,
       self._initial_cruise_speed,
+      self._highway_acc_toggle,
+      self._highway_acc_enter_speed,
+      self._highway_acc_exit_speed,
       self._camera_view_toggle,
       always_on_dm_toggle,
       ldw_toggle,
@@ -77,6 +98,7 @@ class DrivingLayoutMici(NavScroller):
     # sunnylink can change it too
     if self._camera_view_toggle.value != camera_view.get():
       self._camera_view_toggle.set_value(camera_view.get())
+    self._highway_acc_toggle.set_checked(highway_acc_settings.get().enabled)
 
     if ui_state.sm.updated["selfdriveState"]:
       personality = PERSONALITY_TO_INT[ui_state.sm["selfdriveState"].personality]

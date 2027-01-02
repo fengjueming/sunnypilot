@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from openpilot.common.params import ParamKeyType
 from openpilot.sunnypilot.selfdrive.car import toyota_follow_distance
+from openpilot.sunnypilot.selfdrive.controls.lib import highway_acc_settings
 from openpilot.sunnypilot.selfdrive.ui import camera_view
 
 
@@ -27,6 +28,12 @@ VIRTUAL_PARAMS: dict[str, VirtualParam] = {
   toyota_follow_distance.KEY: VirtualParam(ParamKeyType.BOOL, toyota_follow_distance.is_enabled,
                                            lambda value: toyota_follow_distance.set_enabled(bool(value))),
   camera_view.KEY: VirtualParam(ParamKeyType.INT, camera_view.get_index, camera_view.put_index),
+  highway_acc_settings.KEY: VirtualParam(ParamKeyType.BOOL, lambda: highway_acc_settings.get().enabled,
+                                         lambda value: highway_acc_settings.set_enabled(bool(value))),
+  highway_acc_settings.ENTER_KEY: VirtualParam(ParamKeyType.INT, lambda: highway_acc_settings.get().enter_speed,
+                                               highway_acc_settings.set_enter_speed),
+  highway_acc_settings.EXIT_KEY: VirtualParam(ParamKeyType.INT, lambda: highway_acc_settings.get().exit_speed,
+                                              highway_acc_settings.set_exit_speed),
 }
 
 
